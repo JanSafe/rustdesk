@@ -1231,19 +1231,10 @@ jobs:
             # dependency, so installed/arm64-osx ends up with no libav* headers or libs and
             # hwcodec's C++ build dies on 'libavutil/attributes.h' / 'libavcodec/avcodec.h'
             # not found. Request ffmpeg for the target triplet as well in this job.
-            python3 - <<'PY'
-            import json
-            path = "vcpkg.json"
-            with open(path) as f:
-                manifest = json.load(f)
-            for dep in manifest["dependencies"]:
-                if dep.get("name") == "ffmpeg" and not dep.get("host"):
-                    dep["platform"] = "((android | ios | (linux & arm32) | osx) & static)"
-            with open(path, "w") as f:
-                json.dump(manifest, f, indent=2)
-                f.write("\n")
-            PY
-            grep -n '"platform"' vcpkg.json | tail -4
+            jq '(.dependencies[] | select(.name == "ffmpeg" and .host == false) | .platform) = "((android | ios | (linux & arm32) | osx) & static)"' \
+              vcpkg.json > vcpkg.json.tmp
+            mv vcpkg.json.tmp vcpkg.json
+            jq -c '.dependencies[] | select(.name == "ffmpeg")' vcpkg.json
           fi
           if ! $VCPKG_ROOT/vcpkg \
             install \
