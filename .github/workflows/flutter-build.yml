@@ -1057,7 +1057,10 @@ jobs:
             }
           - {
               target: aarch64-apple-darwin,
-              os: macos-26,
+              # macos-26 (Apple Silicon) never gets provisioned for this repo: the job sits queued
+              # and is cancelled ~15 min later. Build the arm64 slice on an Intel runner instead
+              # (RUSTDESK_CROSS_ARCH below), which is what actually yields the aarch64 dmg.
+              os: macos-26-intel,
               # extra-build-args: "--disable-flutter-texture-render", # disable this for mac, because we see a lot of users reporting flickering both on arm and x64, and we can not confirm if texture rendering has better performance if htere is no vram, https://github.com/rustdesk/rustdesk/issues/6296
               extra-build-args: "--screencapturekit",
               extra-cargo-features: ",screencapturekit",
@@ -1175,6 +1178,11 @@ jobs:
           brew install gnu-sed
           export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$PATH"
           bash .github/patches/apply_flutter_3.44_source_patches.sh
+          # arm64 is cross-compiled on an Intel host, so ask cargo/Xcode for the arm64 slice and
+          # point vcpkg at the arm64 triplet with the Intel host triplet for its build tools.
+          echo "RUSTDESK_CROSS_ARCH=arm64" >> "$GITHUB_ENV"
+          echo "VCPKG_DEFAULT_TRIPLET=arm64-osx" >> "$GITHUB_ENV"
+          echo "VCPKG_HOST_TRIPLET=x64-osx" >> "$GITHUB_ENV"
 
       - name: Get Flutter packages (lockfile enforced)
         working-directory: flutter
