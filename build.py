@@ -843,8 +843,13 @@ def build_flutter_dmg(version, features):
             f'MACOSX_DEPLOYMENT_TARGET=10.14 cargo build --locked --features {features} --release'
             + (f' --target {cargo_target}' if cross else ''))
     # copy dylib
+    # Runner.xcodeproj references ../../target/release/liblibrustdesk.dylib and links it as
+    # -lrustdesk, so the copy has to keep cargo's "lib" prefix. A cross build only has the dylib
+    # under target/<triple>/release; writing it out as "librustdesk.dylib" leaves the linker
+    # looking for a liblibrustdesk.dylib that was never created:
+    #   ld: library 'librustdesk' not found
     system2(
-        f"cp {release_dir}/liblibrustdesk.dylib target/release/librustdesk.dylib")
+        f"cp {release_dir}/liblibrustdesk.dylib target/release/liblibrustdesk.dylib")
     os.chdir('flutter')
     # cargo builds a single-arch dylib; restrict Xcode to the same arch
     # so the universal-by-default ARCHS_STANDARD doesn't try to link a missing slice.
