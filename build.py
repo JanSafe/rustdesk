@@ -829,21 +829,29 @@ def build_deb_from_folder(version, binary_folder):
 
 
 def build_flutter_dmg(version, features):
+    host_arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64'
+    # RUSTDESK_CROSS_ARCH lets an Intel runner produce the arm64 build: GitHub hands this repo
+    # no Apple Silicon runner (macos-26/15/14 arm jobs queue, then get cancelled), so the arm64
+    # slice is cross-compiled from an Intel host. Unset means build for the host, as before.
+    mac_arch = os.environ.get('RUSTDESK_CROSS_ARCH') or host_arch
+    cross = mac_arch != host_arch
+    cargo_target = 'aarch64-apple-darwin' if mac_arch == 'arm64' else 'x86_64-apple-darwin'
+    release_dir = f'target/{cargo_target}/release' if cross else 'target/release'
     if not skip_cargo:
         # set minimum osx build target, now is 10.14, which is the same as the flutter xcode project
         system2(
-            f'MACOSX_DEPLOYMENT_TARGET=10.14 cargo build --locked --features {features} --release')
+            f'MACOSX_DEPLOYMENT_TARGET=10.14 cargo build --locked --features {features} --release'
+            + (f' --target {cargo_target}' if cross else ''))
     # copy dylib
     system2(
-        "cp target/release/liblibrustdesk.dylib target/release/librustdesk.dylib")
+        f"cp {release_dir}/liblibrustdesk.dylib target/release/librustdesk.dylib")
     os.chdir('flutter')
-    # cargo builds a single-arch dylib for the host; restrict Xcode to the same arch
+    # cargo builds a single-arch dylib; restrict Xcode to the same arch
     # so the universal-by-default ARCHS_STANDARD doesn't try to link a missing slice.
     # FLUTTER_XCODE_* env vars are forwarded to xcodebuild as build settings.
-    mac_arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64'
     system2(
         f'FLUTTER_XCODE_ARCHS={mac_arch} FLUTTER_XCODE_ONLY_ACTIVE_ARCH=YES flutter build macos --release')
-    system2('cp -rf ../target/release/service ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/')
+    system2(f'cp -rf ../{release_dir}/service ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/')
     '''
     system2(
         "create-dmg --volname \"RustDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon RustDesk.app 200 190 --hide-extension RustDesk.app rustdesk.dmg ./build/macos/Build/Products/Release/RustDesk.app")
